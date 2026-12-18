@@ -45,7 +45,7 @@ class Model:
         self.asked, self.lines, self.linked = [], [], 0
         self.lock = threading.Lock()
 
-    def __call__(self, prompt, schema, model, cache_dir, force=False, timeout=900, system=None):
+    def __call__(self, prompt, schema, model, cache_dir, force=False, timeout=900, system=None, **kw):
         if "links" in schema["properties"]:
             with self.lock:
                 self.linked += 1

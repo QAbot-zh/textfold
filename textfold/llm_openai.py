@@ -22,7 +22,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import __version__
+from . import __version__, usage
 
 # every request to a provider says it is TextFold's (its /models too: providers.probe): a front such as Cloudflare's
 # refuses Python's own "Python-urllib/3.x" (error 1010, as Atlas Cloud's does, #115)
@@ -197,6 +197,10 @@ def call(prompt, schema, spec, system, timeout):
         if not m:
             raise RuntimeError("no JSON in reply")
         _WORKED[key] = i
-        cost = ((d.get("usage") or {}).get("cost")) if "openrouter.ai" in base else None
+        u = usage.openai_usage(d)
+        if "openrouter.ai" not in base:
+            u["cost"] = None   # only OpenRouter reports what a reply cost
+        usage.set(u)
+        cost = u.get("cost")
         return json.loads(m.group(0)), cost
     raise RuntimeError(f"{spec.get('provider') or base}: {last}")

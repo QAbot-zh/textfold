@@ -40,6 +40,8 @@ import threading
 import time
 from pathlib import Path
 
+from . import usage
+
 HOME = Path.home()
 WIN = os.name == "nt"
 MAC = sys.platform == "darwin"
@@ -967,7 +969,9 @@ def run_codebuddy(model, prompt, schema, system, effort, timeout, tools=False):
     out = res.get("structured_output")
     if out is None:
         out = parse_json(res.get("result") or "", schema)
-    return out, res.get("total_cost_usd")
+    cost = res.get("total_cost_usd")
+    usage.set(usage.anthropic_usage(res.get("usage"), cost))
+    return out, cost
 
 
 def _pi_once(args, body, schema, timeout):
@@ -984,7 +988,9 @@ def _pi_once(args, body, schema, timeout):
             last = next((m for m in reversed(d.get("messages", [])) if m.get("role") == "assistant"), None)
             if last:
                 text = "".join(c.get("text", "") for c in last.get("content", []) if c.get("type") == "text")
-                cost = ((last.get("usage") or {}).get("cost") or {}).get("total")
+                lu = last.get("usage") or {}
+                cost = ((lu.get("cost") or {}).get("total"))
+                usage.set(usage.pi_usage(lu, cost))
                 if last.get("stopReason") == "error" or last.get("errorMessage"):
                     raise RuntimeError(f"pi: {last.get('errorMessage') or 'error'}")
     if text is None:

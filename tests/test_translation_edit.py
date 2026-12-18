@@ -40,7 +40,7 @@ class Model:
     def __init__(self, lang="zh"):
         self.lang, self.prompts = lang, []
 
-    def __call__(self, prompt, schema, model, cache_dir, force=False, timeout=900, system=None):
+    def __call__(self, prompt, schema, model, cache_dir, force=False, timeout=900, system=None, **kw):
         if "titles" in schema["properties"]:
             return {"out": {"titles": ["题" for _ in prompt.split("\n\n")[-1].split("\n")]}, "cost": 0}, False
         self.prompts.append(prompt)

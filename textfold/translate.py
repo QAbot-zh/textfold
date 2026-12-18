@@ -192,7 +192,8 @@ def _ask(doc, lang, tasks, cfg, cache_dir, jobs, log, tick, force, stop, again=F
             return task, None, llm.Stopped()
         try:
             with llm.stoppable(stop):   # (stopped while it runs: the agent's call ends there)
-                return task, llm.call(prompt_for(doc, {**c, "units": us}, lang), SCHEMA, cfg, cache_dir, force, system=llm.system_for(doc["meta"])), None
+                return task, llm.call(prompt_for(doc, {**c, "units": us}, lang), SCHEMA, cfg, cache_dir, force, system=llm.system_for(doc["meta"]),
+                                      task="translate", paper=meta.get("id"), lang=lang), None
         except Exception as e:
             return task, None, e
 
@@ -338,7 +339,8 @@ def _titles(doc, lang, cfg, cache_dir, force, log):
               "Return JSON {\"titles\": [...]} in the same order.\n\n" + "\n".join(titles))
     prompt = kinds.adapt(prompt, meta)
     try:
-        rec, cached = llm.call(prompt, schema, cfg, cache_dir, force, system=llm.system_for(meta))
+        rec, cached = llm.call(prompt, schema, cfg, cache_dir, force, system=llm.system_for(meta),
+                               task="translate_titles", paper=meta.get("id"), lang=lang)
     except Exception as e:
         log(f"  ! {lang} titles: {e}")
         return 0.0
@@ -445,7 +447,8 @@ def relevel(doc, lang, uids, cfg, cache_dir, jobs=4, log=print, progress=None, s
             return task, None, llm.Stopped()
         try:
             with llm.stoppable(stop):
-                return task, llm.call(relevel_prompt(doc, c, lang, us), RELEVEL_SCHEMA, cfg, cache_dir, False, system=llm.system_for(doc["meta"])), None
+                return task, llm.call(relevel_prompt(doc, c, lang, us), RELEVEL_SCHEMA, cfg, cache_dir, False, system=llm.system_for(doc["meta"]),
+                                      task="relevel", paper=doc["meta"].get("id"), lang=lang), None
         except Exception as e:
             return task, None, e
     with ThreadPoolExecutor(jobs) as ex:

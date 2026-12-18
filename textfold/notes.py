@@ -385,7 +385,7 @@ def ask(pid, nid, question, spec, timeout=300, ui=None, req=None):
     timeout = max(timeout, 900) if tools else timeout
     ui = ui if ui in langs.LANGS else None
     text, nums = prompt(doc, note, question, lang, done[-6:], ui, tools)
-    call = lambda text: llm.call(text, ASK_SCHEMA, spec, store.pdir(pid) / "llm-cache", timeout=timeout, system=kinds.adapt(SYSTEM_ASK, doc["meta"]))  # noqa: E731
+    call = lambda text: llm.call(text, ASK_SCHEMA, spec, store.pdir(pid) / "llm-cache", timeout=timeout, system=kinds.adapt(SYSTEM_ASK, doc["meta"]), task="ask", paper=pid, lang=lang)  # noqa: E731
     try:
         rec, _ = call(text)
     except RuntimeError as e:   # the paper in full, more than this model takes: asked again as a long paper is

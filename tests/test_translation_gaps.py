@@ -42,7 +42,7 @@ class Model:
         self.fail, self.always, self.leave, self.cache = set(fail), always, leave, cache
         self.asked = []
 
-    def __call__(self, prompt, schema, model, cache_dir, force=False, timeout=900, system=None):
+    def __call__(self, prompt, schema, model, cache_dir, force=False, timeout=900, system=None, **kw):
         if "titles" in schema["properties"]:
             names = prompt.split("\n\n")[-1].split("\n")
             return {"out": {"titles": [f"题：{t}" for t in names]}, "cost": 0}, False

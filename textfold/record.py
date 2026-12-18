@@ -499,7 +499,8 @@ def ask(items, question, spec, ui="en", timeout=600):
                                texts="\n".join(tl), notes="\n".join(nl))
     cache = store.library_root() / "record-cache"
     cache.mkdir(parents=True, exist_ok=True)
-    rec, _ = llm.call(prompt, ASK_SCHEMA, spec, cache, timeout=timeout, system=SYSTEM_ASK)
+    rec, _ = llm.call(prompt, ASK_SCHEMA, spec, cache, timeout=timeout, system=SYSTEM_ASK,
+                      task="record_ask", paper=(picked[0][0] if len({p[0] for p in picked}) == 1 else None))
     out = rec["out"] if isinstance(rec.get("out"), dict) else {}
     answer = _cited(str(out.get("answer") or "").strip(), entries, lambda k, e: f"[{k}]", secs, lambda code, c: f"[{code}]")   # (one that names nothing: left out)
     return {"question": question, "answer": answer, "takeaway": _flat(out.get("takeaway")), "model": llm.label(spec), **_refs([answer], entries, secs)}
@@ -555,7 +556,8 @@ def digest(items, spec, ui="en", timeout=900):
                                   words=words, chars=2 * words, texts="\n".join(tl), notes="\n".join(nl))
     cache = store.library_root() / "record-cache"
     cache.mkdir(parents=True, exist_ok=True)
-    rec, _ = llm.call(prompt, DIGEST_SCHEMA, spec, cache, timeout=timeout, system=SYSTEM_DIGEST)
+    rec, _ = llm.call(prompt, DIGEST_SCHEMA, spec, cache, timeout=timeout, system=SYSTEM_DIGEST,
+                      task="record_digest", paper=(picked[0][0] if len({p[0] for p in picked}) == 1 else None))
     out = rec["out"] if isinstance(rec.get("out"), dict) else {}
     clean = lambda x: _cited(str(x or "").strip(), entries, lambda k, e: f"[{k}]", secs, lambda code, c: f"[{code}]")  # noqa: E731
     pids = list(texts)
@@ -671,7 +673,8 @@ def compose(items, spec, ui, name, instruction, timeout=900):
                                    language=langs.name(ui) if ui in langs.LANGS else "English", texts="\n".join(tl), notes="\n".join(nl))
     cache = store.library_root() / "record-cache"
     cache.mkdir(parents=True, exist_ok=True)
-    rec, _ = llm.call(prompt, COMPOSE_SCHEMA, spec, cache, timeout=timeout, system=SYSTEM_DIGEST)
+    rec, _ = llm.call(prompt, COMPOSE_SCHEMA, spec, cache, timeout=timeout, system=SYSTEM_DIGEST,
+                      task="record_compose", paper=(picked[0][0] if len({p[0] for p in picked}) == 1 else None))
     out = rec["out"] if isinstance(rec.get("out"), dict) else {}
     clean = lambda x: _cited(str(x or "").strip(), entries, lambda k, e: f"[{k}]", secs, lambda code, c: f"[{code}]")  # noqa: E731
     parts = [{k: clean(x.get(k)) for k in ("heading", "line", "body")} for x in out.get("parts") or [] if isinstance(x, dict)]

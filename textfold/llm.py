@@ -20,9 +20,11 @@ import json
 import os
 import re
 import threading
+import time
+import urllib.parse
 from pathlib import Path
 
-from . import agents
+from . import agents, usage
 
 SYSTEM = ("You compress the sections of research papers into nested zoom levels for a reading interface. "
           "You are precise about what each passage claims, keep the authors' terminology, and answer with JSON only. "
@@ -115,7 +117,21 @@ def kept(f):
     return rec if isinstance(rec, dict) and "out" in rec else None
 
 
-def call(prompt, schema, model, cache_dir: Path, force=False, timeout=900, system=SYSTEM):
+def _provider_of(spec):
+    """What answered: the provider's name, or its host, or the agent's runtime."""
+    if spec.get("provider"):
+        return spec["provider"]
+    base = spec.get("base")
+    if base:
+        try:
+            return urllib.parse.urlparse(base).hostname or base
+        except ValueError:
+            return base
+    return spec.get("runtime") or spec.get("protocol") or spec.get("kind") or ""
+
+
+def call(prompt, schema, model, cache_dir: Path, force=False, timeout=900, system=SYSTEM,
+         task="unknown", paper=None, lang=None):
     """(system: the generation's role unless a caller has another, as the questions about a paper do)"""
     spec = spec_of(model)
     effort = spec.get("effort")
@@ -135,9 +151,35 @@ def call(prompt, schema, model, cache_dir: Path, force=False, timeout=900, syste
         f.unlink(missing_ok=True)   # (not a reply: asked for again, where before it was asked for on every generation)
     if os.environ.get("TEXTFOLD_NO_MODELS"):   # (agents.scan): a reply kept is read, none is asked for, whatever model is named
         raise RuntimeError("No model is available: TEXTFOLD_NO_MODELS is set")
+
+    def logged(sp):
+        """_once, and its request written to the usage log: whether it succeeded, how long, and the tokens it used."""
+        usage.take()
+        t0 = time.monotonic()
+        got, err = None, None
+        try:
+            got = _once(prompt, schema, sp, timeout, system)
+            return got
+        except BaseException as e:
+            err = e
+            raise
+        finally:
+            u = usage.take() or {}
+            rec = {"at": usage.now(), "task": task or "unknown", "paper": paper, "lang": lang,
+                   "model": sp.get("model") or sp.get("id"), "model_id": sp.get("id"),
+                   "provider": _provider_of(sp), "effort": sp.get("effort"),
+                   "ok": err is None, "error": None if err is None else str(err)[:300],
+                   "seconds": round(time.monotonic() - t0, 3)}
+            for k in usage.FIELDS:
+                rec[k] = u.get(k)
+            if rec["cost"] is None and err is None and isinstance(got, tuple) and len(got) > 1:
+                c = got[1]
+                rec["cost"] = float(c) if isinstance(c, (int, float)) and not isinstance(c, bool) else None
+            usage.append(rec)
+
     note = None
     try:
-        out, cost = _once(prompt, schema, spec, timeout, system)
+        out, cost = logged(spec)
     except Stopped:
         raise
     except Exception as e:
@@ -146,7 +188,7 @@ def call(prompt, schema, model, cache_dir: Path, force=False, timeout=900, syste
         if not effort:
             raise
         note = f"reasoning level {effort} dropped: {str(e)[:200]}"
-        out, cost = _once(prompt, schema, {**spec, "effort": None}, timeout, system)
+        out, cost = logged({**spec, "effort": None})
     rec = {"out": out, "cost": cost, "models": [spec["id"]] + ([effort] if effort else [])}
     if note:
         rec["note"] = note
@@ -251,7 +293,9 @@ def _claude(prompt, schema, model, effort, timeout, system=SYSTEM, tools=False, 
         out = json.loads(m.group(0)) if m else None
     if out is None:
         raise RuntimeError("no JSON in reply")
-    return out, d.get("total_cost_usd")
+    cost = d.get("total_cost_usd")
+    usage.set(usage.anthropic_usage(d.get("usage"), cost))
+    return out, cost
 
 
 def _closed(schema):
@@ -325,4 +369,5 @@ def _anthropic(prompt, schema, spec, timeout, system=SYSTEM):
     if msg.stop_reason == "max_tokens":
         raise RuntimeError("Anthropic API: the reply was cut off at max_tokens")
     text = next(b.text for b in msg.content if b.type == "text")
+    usage.set(usage.anthropic_usage(getattr(msg, "usage", None)))
     return json.loads(text), None

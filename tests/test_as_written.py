@@ -45,7 +45,7 @@ class AsWritten(unittest.TestCase):
         self.assertIn('stays as written: give its takeaway, topic and reason as ""', ladder.prompt_for(self.doc, chunk))
 
     def test_an_empty_takeaway_keeps_the_unit_s_own_words(self):
-        def model(prompt, schema, cfg, cache_dir, force=False, timeout=900, system=None):
+        def model(prompt, schema, cfg, cache_dir, force=False, timeout=900, system=None, **kw):
             units = []
             for n, text in re.findall(r"^\[U(\d+)\] \w+\n  0: (.*)$", prompt, re.M):
                 passage = text.startswith("A framework")

@@ -5,6 +5,8 @@
   GET  /api/papers            the papers on disk, each with when it came in and was last opened (library.py), and its
                               citekey when it was read from a Zotero item that has one (zotero.citekeys)
   GET  /api/jobs              generation jobs (queued, running, recently finished); a conversion or the engine's install
+  GET  /api/usage             every model request logged (usage.jsonl): totals, by task, by paper, and the newest calls;
+                              ?task=&paper=&since= (ISO date or UTC time) narrows it
                               running: ran, the seconds since it began, and a conversion quiet, since its engine last
                               wrote a line (#113)
   POST /api/jobs/stop         {id}: stop a job: a queued one is dropped; a running one ends: an agent's calls under way
@@ -52,6 +54,7 @@
                               first), {lang} (one of langs.py; else 400)  ·  POST /api/settings/test
                               {model?} or {task: "ask"}: one tiny call
   GET  /notes                 every note of the library on one page, to pick some and make a reading record of them (record.py)
+  GET  /usage                 the model requests logged here: tokens by task and by text, and the newest calls (usage.py)
   GET  /api/notes             every note of the library: {papers, notes (newest first), summaries, used} (record.everything)
   GET  /api/notes/<id>        the reader's notes on a paper (docs/notes-format.md)
   GET  /api/doc/<id>?lang=xx  the document in the TextFold format (docs/format.md), as `textfold get --json` writes it,
@@ -123,11 +126,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import __version__, adapt, agents, bridges, build, corrections, engine, fetch, fold, ids, langs, library, llm, local, models, news, notes, office, pdf, pdfdoc, pdffigs, pdftext, pipeline, providers, received, record, share, store, zotero
+from . import __version__, adapt, agents, bridges, build, corrections, engine, fetch, fold, ids, langs, library, llm, local, models, news, notes, office, pdf, pdfdoc, pdffigs, pdftext, pipeline, providers, received, record, share, store, usage, zotero
 
 STATIC = {"app.js": "text/javascript", "app.css": "text/css", "reader.js": "text/javascript",
           "reader.css": "text/css", "i18n.js": "text/javascript", "tutorial.js": "text/javascript", "webmcp.js": "text/javascript",
-          "notes.js": "text/javascript", "notes.css": "text/css"}
+          "notes.js": "text/javascript", "notes.css": "text/css",
+          "usage.js": "text/javascript", "usage.css": "text/css"}
 # fonts and KaTeX, kept here so that no page asks another server for them (web/vendor)
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}
 VENDOR_TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".woff2": "font/woff2",
@@ -733,6 +737,13 @@ def notes_page(jobs):
     return t.replace("{{HEAD}}", build.fonts_head(build.APP_ASSETS)).replace("{{BOOT}}", json.dumps(boot, ensure_ascii=False).replace("</", "<\\/"))
 
 
+def usage_page(jobs):
+    """The usage page (/usage): the model requests logged here (usage.py), by task and by text, with the newest calls."""
+    t = build.app_assets((build.WEB / "usage.html").read_text(encoding="utf-8"))
+    boot = app_boot(jobs)
+    return t.replace("{{HEAD}}", build.fonts_head(build.APP_ASSETS)).replace("{{BOOT}}", json.dumps(boot, ensure_ascii=False).replace("</", "<\\/"))
+
+
 LOCAL_NAMES = ("localhost", "127.0.0.1", "[::1]")
 
 
@@ -769,6 +780,8 @@ def make_handler(jobs):
                     return self.send(200, landing_page(jobs), "text/html; charset=utf-8")
                 if u.path == "/notes":
                     return self.send(200, notes_page(jobs), "text/html; charset=utf-8")
+                if u.path == "/usage":
+                    return self.send(200, usage_page(jobs), "text/html; charset=utf-8")
                 if u.path == "/api/notes":
                     return self.json(record.everything(listed()))
                 if u.path == "/api/shares":   # the links made here that still open, of one text (?paper=) or all
@@ -832,6 +845,10 @@ def make_handler(jobs):
                     return self.json([{"code": code, "name": name} for code, name in langs.natives().items()])
                 if u.path == "/api/jobs":
                     return self.json(jobs.list())
+                if u.path == "/api/usage":
+                    q = parse_qs(u.query)
+                    first = lambda k: (q.get(k) or [None])[0] or None   # noqa: E731
+                    return self.json(usage.summary(task=first("task"), paper=first("paper"), since=first("since")))
                 if u.path == "/api/storage":
                     return self.json(store.storage_status())
                 if u.path in ("/api/models", "/api/settings"):
@@ -1324,7 +1341,7 @@ def make_handler(jobs):
                         spec = models.ask_spec() if body.get("task") == "ask" else models.resolve(body.get("model"))   # (questions: their model, reasoning as set)
                         t0 = time.time()
                         with tempfile.TemporaryDirectory() as tmp:
-                            rec, _ = llm.call('Return JSON {"ok": true}.', schema, spec, Path(tmp), force=True, timeout=180)
+                            rec, _ = llm.call('Return JSON {"ok": true}.', schema, spec, Path(tmp), force=True, timeout=180, task="test")
                         return self.json({"ok": bool(rec["out"].get("ok")), "model": spec["id"], "seconds": round(time.time() - t0, 1)})
                     except Exception as e:
                         return self.json({"ok": False, "error": str(e)[:600]})

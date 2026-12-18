@@ -75,7 +75,7 @@ class Ladder(unittest.TestCase):
                 counted.set()
         first_back = threading.Event()
 
-        def model(prompt, schema, cfg, cache_dir, force=False, timeout=900, system=None):
+        def model(prompt, schema, cfg, cache_dir, force=False, timeout=900, system=None, **kw):
             if "Readers skim" in prompt:   # (the first section: back only once another one is counted)
                 counted.wait(5)
                 first_back.set()
@@ -92,7 +92,7 @@ class Ladder(unittest.TestCase):
     def test_a_translation_counted_as_it_comes_and_read_in_order(self):
         counted, seen = threading.Event(), []
 
-        def model(prompt, schema, cfg, cache_dir, force=False, timeout=900, system=None):
+        def model(prompt, schema, cfg, cache_dir, force=False, timeout=900, system=None, **kw):
             if "titles" in schema["properties"]:
                 return {"out": {"titles": []}, "cost": 0}, False
             sec = re.sub(r"^[\d.]+\s+", "", re.search(r"^This section: (.*)$", prompt, re.M).group(1))

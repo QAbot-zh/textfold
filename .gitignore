@@ -2,6 +2,8 @@
 papers/
 # where a server run from the clone says it is, while it runs (server.py, announce)
 /server.json
+# the model requests logged when run from the clone (usage.py)
+/usage.jsonl
 # exported pages (they hold the papers' text and figures)
 out/
 __pycache__/

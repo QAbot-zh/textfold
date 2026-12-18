@@ -22,7 +22,7 @@ TEXT = "# Folding in sections\n\n" + "\n".join(
 CFG = {"kind": "api", "id": "fake/translator", "effort": "none"}
 
 
-def levels(prompt, schema, model, cache_dir, force=False, timeout=900, system=None):
+def levels(prompt, schema, model, cache_dir, force=False, timeout=900, system=None, **kw):
     units = re.findall(r"^\[U(\d+)\]", prompt, re.M)
     return {"out": {"section": {"takeaway": "Readers skim", "topic": "Readers"},
                     "units": [{"id": f"U{n}", "takeaway": "", "reason": "", "topic": "", "ev": [0], "role": "claim"} for n in units]}, "cost": 0}, False
@@ -33,7 +33,7 @@ class Model:
     def __init__(self):
         self.asked, self.lock = [], threading.Lock()
 
-    def __call__(self, prompt, schema, model, cache_dir, force=False, timeout=900, system=None):
+    def __call__(self, prompt, schema, model, cache_dir, force=False, timeout=900, system=None, **kw):
         if "titles" in schema["properties"]:
             return {"out": {"titles": ["题" for _ in prompt.split("\n\n")[-1].split("\n")]}, "cost": 0}, False
         sec = re.search(r"^This section: (.*)$", prompt, re.M).group(1)

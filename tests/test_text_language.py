@@ -63,7 +63,7 @@ class Model:
     def __init__(self):
         self.ladders, self.translations = [], []
 
-    def __call__(self, prompt, schema, model, cache_dir, force=False, timeout=900, system=None):
+    def __call__(self, prompt, schema, model, cache_dir, force=False, timeout=900, system=None, **kw):
         if "titles" in schema["properties"]:
             return {"out": {"titles": [f"T: {t}" for t in prompt.split("\n\n")[-1].split("\n")]}, "cost": 0}, False
         units = re.findall(r"^\[U(\d+)\][^\n]*\n((?:  \d+: [^\n]*\n?)+)", prompt, re.M)

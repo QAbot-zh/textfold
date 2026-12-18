@@ -27,7 +27,7 @@ class Model:
         self.fail, self.asked, self.lines = fail, [], []
         self.lock = threading.Lock()
 
-    def __call__(self, prompt, schema, model, cache_dir, force=False, timeout=900, system=None):
+    def __call__(self, prompt, schema, model, cache_dir, force=False, timeout=900, system=None, **kw):
         sec = re.search(r"^This section: (.*)$", prompt, re.M).group(1)
         if "units" not in schema["properties"]:
             with self.lock:

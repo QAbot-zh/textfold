@@ -802,7 +802,8 @@ def build(doc, cfg, cache_dir, jobs=4, log=print, progress=None, force=False, st
             return task, None, llm.Stopped()
         try:
             with llm.stoppable(stop):   # (stopped while it runs: the agent's call ends there)
-                return task, llm.call(prompt_for(doc, {**c, "units": us}), SCHEMA, cfg, cache_dir, force or want is not None, system=system), None
+                return task, llm.call(prompt_for(doc, {**c, "units": us}), SCHEMA, cfg, cache_dir, force or want is not None, system=system,
+                                      task="ladder", paper=doc["meta"].get("id"), lang=doc["meta"].get("lang")), None
         except Exception as e:  # one failed chunk falls back to local ladders, the rest still build
             return task, None, e
 
@@ -837,7 +838,8 @@ def build(doc, cfg, cache_dir, jobs=4, log=print, progress=None, force=False, st
         nonlocal cost
         try:
             with llm.stoppable(stop):
-                rec, cached = llm.call(section_prompt(doc, c), SECTION_SCHEMA, cfg, cache_dir, force, system=system)
+                rec, cached = llm.call(section_prompt(doc, c), SECTION_SCHEMA, cfg, cache_dir, force, system=system,
+                                       task="ladder", paper=doc["meta"].get("id"), lang=doc["meta"].get("lang"))
         except llm.Stopped:
             raise
         except Exception as e:

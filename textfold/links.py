@@ -96,7 +96,8 @@ def build(doc, cfg, cache_dir, log=print, force=False, jobs=4):
         prompt = prompt_for(doc, lines, part, abstract, len(order),
                             target if part is None else max(8, target * n // max(1, len(order))))
         try:
-            return llm.call(prompt, SCHEMA, cfg, cache_dir, force, system=llm.system_for(doc["meta"])), None
+            return llm.call(prompt, SCHEMA, cfg, cache_dir, force, system=llm.system_for(doc["meta"]),
+                            task="links", paper=doc["meta"].get("id"), lang=doc["meta"].get("lang")), None
         except Exception as e:   # one part failed: the links it would have given are missing, the others' are kept
             return None, e
 

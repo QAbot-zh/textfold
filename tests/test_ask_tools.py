@@ -113,7 +113,7 @@ class Ask(unittest.TestCase):
             uid = next(iter(store.assemble(pid)["units"]))
             notes.put(pid, {"id": "n-1", "kind": "ask", "anchor": {"unit": uid, "level": 4, "tokens": [0, 1]}, "thread": []})
             seen = []
-            reply = lambda text, schema, spec, cache, timeout=300, system=None: seen.append((text, timeout)) or (
+            reply = lambda text, schema, spec, cache, timeout=300, system=None, **kw: seen.append((text, timeout)) or (
                 {"out": {"answer": "It is [[?]] [a page](https://example.org).", "takeaway": "t", "next": []}}, False)
             with mock.patch.object(llm, "call", reply):
                 notes.ask(pid, "n-1", "Who did this first?", {"kind": "agent", "id": "x/codex/m"})
