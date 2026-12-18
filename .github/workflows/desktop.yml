@@ -57,9 +57,9 @@ jobs:
         include:
           # macos-15, not macos-latest: the macos-26 image breaks electron-builder's temporary signing keychain
           # (ThoughtDAG's finding, 2026-09-06)
-          - { name: mac-arm64, os: macos-15, script: 'dist:mac' }
+          # - { name: mac-arm64, os: macos-15, script: 'dist:mac' }
           # the last Intel image GitHub publishes, kept until August 2027
-          - { name: mac-x64, os: macos-15-intel, script: 'dist:mac:x64' }
+          # - { name: mac-x64, os: macos-15-intel, script: 'dist:mac:x64' }
           - { name: win-x64, os: windows-latest, script: 'dist:win' }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
@@ -123,6 +123,7 @@ jobs:
           REPO: ${{ github.repository }}
 
   publish:
+    if: github.repository == 'chenxiachan/textfold'   # (the fork builds Windows alone: no mac update file to join)
     needs: build
     runs-on: ubuntu-latest
     steps:
