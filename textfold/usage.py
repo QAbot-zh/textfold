@@ -9,10 +9,14 @@ import datetime
 import json
 import os
 import threading
+from collections import OrderedDict
 from pathlib import Path
 
 _LOCK = threading.Lock()
 _LOCAL = threading.local()
+_CACHE = OrderedDict()   # (file state, args) -> summary; a changed log (size or mtime) misses
+_CACHE_LOCK = threading.Lock()
+_CACHE_MAX = 8
 
 FIELDS = ("input", "output", "cache_read", "cache_write", "reasoning", "total", "cost")
 SUM_FIELDS = ("input", "output", "cache_read", "cache_write", "reasoning", "total", "cost", "seconds")
@@ -137,9 +141,26 @@ def records():
     return out
 
 
+def _log_state(path):
+    try:
+        st = os.stat(path)
+        return (str(path), st.st_size, st.st_mtime_ns)
+    except OSError:
+        return (str(path), None, None)
+
+
 def summary(recent=50, task=None, paper=None, since=None):
     """All records added up (only those of one task, one paper, or at or after since: an ISO date or UTC time), as
-    totals, by task, by paper (where one is named), and the newest calls first."""
+    totals, by task, by paper (where one is named), and the newest calls first. Summaries are cached by the log file's
+    state (path, size, mtime): the same request on an unchanged log is returned at once, and entries for a path are
+    dropped when its file changes."""
+    state = _log_state(log_path())
+    key = (state, recent, task, paper, since)
+    with _CACHE_LOCK:
+        hit = _CACHE.get(key)
+        if hit is not None:
+            _CACHE.move_to_end(key)
+            return hit
     recs = records()
     if task:
         recs = [r for r in recs if (r.get("task") or "unknown") == task]
@@ -157,4 +178,12 @@ def summary(recent=50, task=None, paper=None, since=None):
     for b in [totals, *by_task.values(), *by_paper.values()]:
         b["cost"] = round(b["cost"], 6)
         b["seconds"] = round(b["seconds"], 2)
-    return {"totals": totals, "by_task": by_task, "by_paper": by_paper, "recent": list(reversed(recs[-recent:]))}
+    out = {"totals": totals, "by_task": by_task, "by_paper": by_paper, "recent": list(reversed(recs[-recent:]))}
+    with _CACHE_LOCK:
+        for k in [k for k in _CACHE if k[0][0] == state[0] and k[0] != state]:
+            del _CACHE[k]
+        _CACHE[key] = out
+        _CACHE.move_to_end(key)
+        while len(_CACHE) > _CACHE_MAX:
+            _CACHE.popitem(last=False)
+    return out

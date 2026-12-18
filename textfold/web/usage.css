@@ -17,15 +17,35 @@ html.usage-page, .usage-page body { background: var(--surface); }
 .use-note.warn { color: var(--r-limitation); }
 .use-card { background: var(--card); border: 1px solid var(--line-2); border-radius: 12px; padding: 4px 20px 18px; margin: 0 0 18px; }
 .use-card h2 { font: 600 14px var(--sans); margin: 16px 0 6px; color: var(--ink-2); }
+.use-card-head { display: flex; align-items: center; gap: 10px; }
+.use-card-head h2 { margin-right: auto; }
+.use-cols { position: relative; font: 13px var(--sans); }
+.use-cols summary { list-style: none; cursor: pointer; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink-2); background: var(--card); user-select: none; }
+.use-cols summary::-webkit-details-marker { display: none; }
+.use-cols summary::after { content: ' ▾'; color: var(--muted); }
+.use-cols[open] summary { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); color: var(--accent); }
+.use-cols-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 6; min-width: 170px; padding: 8px 10px; display: grid; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); }
+.use-cols-menu label { display: flex; align-items: center; gap: 8px; white-space: nowrap; cursor: pointer; color: var(--ink); }
+.use-cols-menu input { accent-color: var(--accent); margin: 0; }
 .use-totals { display: flex; flex-wrap: wrap; gap: 10px 26px; padding: 14px 0 2px; }
 .use-stat { display: flex; flex-direction: column; min-width: 84px; }
 .use-stat b { font: 650 18px var(--sans); font-variant-numeric: tabular-nums; }
 .use-stat span { font-size: 12px; color: var(--muted); }
 .use-scroll { overflow-x: auto; }
+.use-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 10px 0 0;
+  font: 13px var(--sans); color: var(--muted); }
+.use-pg { padding: 4px 10px; font: 500 13px var(--sans); color: var(--ink-2); background: var(--card);
+  border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.use-pg:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); color: var(--accent); }
+.use-pg:disabled { opacity: .5; cursor: default; }
+.use-pg-info { font-variant-numeric: tabular-nums; }
+.use-pg-jump { display: inline-flex; align-items: center; gap: 6px; }
+.use-pg-jump input { width: 64px; height: 28px; padding: 0 6px; box-sizing: border-box; font: 13px var(--sans);
+  color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 .use-table { width: 100%; border-collapse: collapse; font: 13px var(--sans); }
 .use-table th, .use-table td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--line-2); white-space: nowrap; }
 .use-table th { color: var(--muted); font-weight: 550; }
 .use-table th:first-child, .use-table td:first-child { text-align: left; }
-.use-recent th:nth-child(n+2):nth-child(-n+5), .use-recent td:nth-child(n+2):nth-child(-n+5) { text-align: left; }
+.use-recent .use-c-time, .use-recent .use-c-task, .use-recent .use-c-paper, .use-recent .use-c-model, .use-recent .use-c-status { text-align: left; }
 .use-table tr.bad td { color: var(--r-limitation); }
 @media (max-width: 720px) { .ub-wrap { padding: 0 16px; } }

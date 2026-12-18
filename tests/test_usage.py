@@ -72,6 +72,7 @@ class UsageLog(unittest.TestCase):
         self.env = mock.patch.dict(os.environ, {"TEXTFOLD_USAGE_LOG": str(self.log), "TEXTFOLD_NO_MODELS": ""})
         self.env.start()
         self.cache = self.dir / "cache"
+        usage._CACHE.clear()
 
     def tearDown(self):
         self.env.stop()
@@ -180,6 +181,45 @@ class UsageLog(unittest.TestCase):
         self.assertEqual(list(one["by_paper"]), ["p1"])
         self.assertEqual(usage.summary(since="2026-12-18T02:00:00Z")["totals"]["input"], 70)
         self.assertEqual(usage.summary(task="nothing")["totals"]["calls"], 0)
+
+    def test_summary_is_cached_until_the_log_changes(self):
+        def line(paper, n):
+            return json.dumps({"at": "2026-12-18T01:00:00Z", "task": "ladder", "paper": paper, "ok": True, "input": n})
+        self.log.write_text(line("p1", 10) + "\n", encoding="utf-8")
+        with mock.patch.object(usage, "records", wraps=usage.records) as rec:
+            a = usage.summary()
+            b = usage.summary()
+            self.assertEqual(rec.call_count, 1)
+            self.assertEqual(a["totals"]["input"], 10)
+            self.assertIs(a, b)
+            with self.log.open("a", encoding="utf-8") as f:
+                f.write(line("p1", 20) + "\n")
+            self.assertEqual(usage.summary()["totals"]["input"], 30)
+            self.assertEqual(rec.call_count, 2)
+
+    def test_summary_follows_an_mtime_change_at_the_same_size(self):
+        body = json.dumps({"at": "2026-12-18T01:00:00Z", "task": "ladder", "paper": "p1", "ok": True, "input": 10})
+        self.log.write_text(body + "\n", encoding="utf-8")
+        with mock.patch.object(usage, "records", wraps=usage.records) as rec:
+            self.assertEqual(list(usage.summary()["by_paper"]), ["p1"])
+            self.log.write_text(body.replace('"p1"', '"p2"') + "\n", encoding="utf-8")
+            st = os.stat(self.log)
+            os.utime(self.log, ns=(st.st_atime_ns, st.st_mtime_ns + 10_000_000_000))
+            self.assertEqual(list(usage.summary()["by_paper"]), ["p2"])
+            self.assertEqual(rec.call_count, 2)
+
+    def test_filters_are_cached_separately(self):
+        now = usage.now()
+        recs = [
+            {"at": now, "task": "ladder", "paper": "p1", "ok": True, "input": 10},
+            {"at": now, "task": "translate", "paper": "p1", "ok": True, "input": 20},
+        ]
+        self.log.write_text("\n".join(json.dumps(r) for r in recs) + "\n", encoding="utf-8")
+        with mock.patch.object(usage, "records", wraps=usage.records) as rec:
+            self.assertEqual(usage.summary(task="ladder")["totals"]["input"], 10)
+            self.assertEqual(usage.summary(task="translate")["totals"]["input"], 20)
+            self.assertEqual(usage.summary(task="ladder")["totals"]["input"], 10)
+            self.assertEqual(rec.call_count, 2)
 
     def test_openai_usage_fallbacks(self):
         u = usage.openai_usage({"usage": {"prompt_tokens": 10, "completion_tokens": 2, "prompt_cache_hit_tokens": 6}})
