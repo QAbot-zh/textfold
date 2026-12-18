@@ -305,7 +305,7 @@ python3 -m textfold get report.pdf --json                       # 整份文档�
 
 还没折叠过的文档会先用你连接的模型折叠。模型写的每一行都标明是模型写的，并且指回它依据的作者原句：[docs/format.md](https://github.com/chenxiachan/textfold/blob/main/docs/format.md) 说明了这个格式，任何读写折叠文本的程序都可以用。
 
-运行中的 TextFold（应用，或 `python3 -m textfold serve`）会在数据文件夹的 `server.json` 里写下自己在哪里（Mac 上是 `~/Library/Application Support/TextFold`，Windows 上是 `%LOCALAPPDATA%\TextFold`，Linux 上是 `~/.local/share/textfold`，从克隆的仓库运行时就是仓库本身）：`{"format": "textfold/server", "version": 1, "url": "http://127.0.0.1:<port>", "port": <port>, "pid": <pid>, "textfold": "<version>", "started": "<UTC time>"}`。服务器停止时这个文件随之删除；留下来的文件（服务器被直接结束时）指向的地址不会再有回应。
+运行中的 TextFold（应用，或 `python3 -m textfold serve`）会在数据文件夹的 `server.json` 里写下自己在哪里（Mac 上是 `~/Library/Application Support/TextFold`，Windows 上是 `%LOCALAPPDATA%\TextFold`，Linux 上是 `~/.local/share/textfold`，从克隆的仓库运行时就是仓库本身）：`{"format": "textfold/server", "version": 1, "url": "http://127.0.0.1:<port>", "port": <port>, "pid": <pid>, "textfold": "<version>", "started": "<UTC time>"}`。服务器停止时这个文件随之删除；留下来的文件（服务器被直接结束时）指向的地址不会再有回应。服务器的全部接口（包括用量接口 `GET /api/usage`）见 [docs/api.md](https://github.com/chenxiachan/textfold/blob/main/docs/api.md)。
 
 在支持 WebMCP（一个还在起草的网页标准，已在 Codex 自带的浏览器里试过）的浏览器里，agent 能在 TextFold 的页面上找到它自己的操作，当作工具来用：读你正在读或选中的段落；在你要求时，在一段确切的原文上存笔记、导入文件或 Zotero 条目、整理文件夹。不支持的浏览器一切照旧。工具列表见 [docs/webmcp.md](https://github.com/chenxiachan/textfold/blob/main/docs/webmcp.md)。由 [@peitianyi23-sudo](https://github.com/peitianyi23-sudo) 贡献。
 
