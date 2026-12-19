@@ -23,12 +23,14 @@
   const api = (path, body) => fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     .then(async (r) => { const d = await r.json(); if (!r.ok) throw Object.assign(new Error(d.error || r.statusText), { code: d.code, data: d }); return d; });
   let modelData = BOOT.modelData || null, modelRefresh = null;
-  function refreshModels() {
+  function refreshModels(onUpdate) {
     if (!modelRefresh) modelRefresh = (async () => {
       let d = await api('/api/models/refresh', {});
+      if (onUpdate) onUpdate(d);
       while (d.discovery.refreshing || d.scanning) {
         await new Promise((r) => setTimeout(r, 400));
         d = await api('/api/models');
+        if (onUpdate) onUpdate(d);
       }
       modelData = d;
       return d;
@@ -2148,6 +2150,7 @@
     const q = (sel) => dlg.querySelector(sel);
     // the PDF engine's own part of the dialog, drawn again on its own while it installs
     const gb = (b) => (b ? `${(b / 1e9).toFixed(1)} GB` : '');
+    const onText = (e) => (e.bytes ? t().engine_on.replace('{size}', gb(e.bytes)) : t().engine_on.replace(' · {size}', ''));   // (size counted when Settings opens)
     const ARXIV_ORDER = { html: 'arXiv HTML → ar5iv → PDF', ar5iv: 'ar5iv → arXiv HTML → PDF', pdf: 'PDF → arXiv HTML → ar5iv' };   // (names: the same in every language)
     function renderEngine() {
       const box = q('.st-engine');
@@ -2156,7 +2159,7 @@
       const act = job ? '' : e.installed ? `<button type="button" class="st-btn danger st-engine-rm">${esc(t.engine_remove)}</button>`
         : `<button type="button" class="st-btn st-engine-in">${esc(t.engine_install)}</button>`;
       const state = job ? `<div class="st-item"><i class="st-dot busy"></i><div class="st-main"><b>${esc(t.engine)}</b><span class="st-meta">${esc(stageOf(job, t))}</span></div></div>`
-        : e.installed ? `<div class="st-item"><i class="st-dot"></i><div class="st-main"><b>MinerU ${esc(e.version)}</b><span class="st-meta">${esc(t.engine_on.replace('{size}', gb(e.bytes)))} · <code title="${esc(e.path)}">${esc(e.path.split('/').slice(-3).join('/'))}</code></span></div>${act}</div>`
+        : e.installed ? `<div class="st-item"><i class="st-dot"></i><div class="st-main"><b>MinerU ${esc(e.version)}</b><span class="st-meta">${esc(onText(e))} · <code title="${esc(e.path)}">${esc(e.path.split('/').slice(-3).join('/'))}</code></span></div>${act}</div>`
         : `<div class="st-item"><div class="st-main st-meta st-desc">${esc(t.engine_off)}</div>${act}</div>`;
       const tier = `<div class="st-item"><label class="st-main" for="st-tier"><b>${esc(t.tier)}</b></label><select class="st-tiersel" id="st-tier">${['fast', 'accurate'].map((k) =>
         `<option value="${k}"${(data.pdfTier || 'fast') === k ? ' selected' : ''}>${esc(t['tier_' + k])}</option>`).join('')}</select></div>`;
@@ -2190,7 +2193,8 @@
       };
       const rm = box.querySelector('.st-engine-rm');
       if (rm) rm.onclick = async () => {
-        if (!confirm(t.engine_remove_q.replace('{size}', gb(e.bytes)))) return;
+        const question = e.bytes ? t.engine_remove_q.replace('{size}', gb(e.bytes)) : t.engine_remove;
+        if (!confirm(question)) return;
         try { data.engine = await api('/api/engine/remove', {}); } catch (x) { alert(errText(x.message)); }
         renderEngine();
       };
@@ -2378,6 +2382,12 @@
       const snapshot = await api('/api/models');
       if (!dlg.isConnected) return;
       update(snapshot, true);
+      // the engine's size is counted when Settings asks (startup does not walk its folder)
+      api('/api/engine').then((e) => {
+        if (!dlg.isConnected || !loaded || agentForm || form) return;   // (not while a form is being edited)
+        data.engine = { ...data.engine, ...e };
+        renderEngine();
+      }).catch(() => {});
       if (opts && opts.add) { const p = data.presets[0]; form = { preset: p.id, name: '', base: p.base }; render(); }
       if (opts && opts.minted) {
         const p = data.presets.find((x) => x.id === 'openrouter');
@@ -2390,10 +2400,20 @@
   }
 
   renderSidebar();
-  if (landing) refreshModels().then((d) => {
-    modelName = d.selectedName || ''; askName = d.askName || ''; BOOT.bridge = d.bridge; modelsLooking = false;
-    renderSidebar(); renderLanding();
-  }).catch(() => { modelsLooking = false; renderLanding(); });
+  if (landing) {
+    // each snapshot: a saved model shows at once while the agents are still looked for; redrawn only when what it
+    // shows changes (the scan's polls keep the page still)
+    const shown = (d, busy) => {
+      const name = d.selectedName || '', ask = d.askName || '', looking = !name && busy;
+      BOOT.bridge = d.bridge;
+      if (name === modelName && ask === askName && looking === modelsLooking) return;
+      modelName = name; askName = ask; modelsLooking = looking;
+      renderSidebar(); renderLanding();
+    };
+    refreshModels((d) => shown(d, !!(d.scanning || d.discovery.refreshing)))
+      .then((d) => shown(d, false))
+      .catch(() => { modelsLooking = false; renderLanding(); });
+  }
   // back from OpenRouter's consent page (#or-minted, or #or-failed=why)
   if (location.hash.startsWith('#or-')) {
     const hash = location.hash;

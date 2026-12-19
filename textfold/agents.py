@@ -38,6 +38,7 @@ import sys
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import usage
@@ -684,38 +685,59 @@ def wait_scanned(timeout):
     return not STATE["scanning"]
 
 
+def _located(entry):
+    """Where an agent of REGISTRY is, or None: its path (CodeBuddy: the copy WorkBuddy runs first)."""
+    runtime, _label, binary, extra, _runnable = entry
+    # TEXTFOLD_NO_MODELS=1: none looked for (a test server, a CI run: nothing calls a model by accident)
+    if os.environ.get("TEXTFOLD_NO_MODELS"):
+        return None
+    return locate_codebuddy() if runtime == "codebuddy" else locate(binary, extra)
+
+
+def _probed(row, runtime, path, runnable):
+    """row filled in: its version and (runnable) its models, each in the program's own words on failure."""
+    if runtime == "codebuddy" and workbuddy_app(path):
+        row["label"] = "WorkBuddy"   # (its copy of CodeBuddy, on the WorkBuddy sign-in)
+    try:
+        out = _run([*argv(path), "--version"], 8, env_for(path))
+        row["version"] = ((out.stdout or out.stderr).strip().splitlines() or [""])[0][:80]
+    except Exception as e:
+        row["error"] = str(e)[:200]
+    if runnable:
+        try:
+            row["models"] = CATALOG[runtime](path)
+        except Exception as e:
+            row["error"] = f"model list: {e}"[:200]
+    return row
+
+
 def scan(log=None):
-    """Find every registered agent, ask the runnable ones for their models. Safe to call from any thread."""
+    """Find every registered agent, ask the runnable ones for their models. Safe to call from any thread. The agents
+    are found and asked side by side (one slow CLI does not hold up the others); the rows come in REGISTRY's order."""
     global _login_path
     with _lock:
         STATE["scanning"] = True
         _login_path = None  # a new install may have changed the login PATH
-        found, seen = [], {}
-        for runtime, label, binary, extra, runnable in REGISTRY:
-            # TEXTFOLD_NO_MODELS=1: none looked for (a test server, a CI run: nothing calls a model by accident)
-            path = None if os.environ.get("TEXTFOLD_NO_MODELS") else (
-                locate_codebuddy() if runtime == "codebuddy" else locate(binary, extra))
-            row = {"runtime": runtime, "label": label, "binary": binary, "path": path, "runnable": runnable,
-                   "version": None, "models": [], "error": None}
-            if path:
-                real = os.path.realpath(path)
-                if real in seen:  # one program under two names counts once
-                    row.update(path=None, error=f"same program as {seen[real]}")
-                else:
-                    seen[real] = label
-                    if runtime == "codebuddy" and workbuddy_app(path):
-                        row["label"] = "WorkBuddy"   # (its copy of CodeBuddy, on the WorkBuddy sign-in)
-                    try:
-                        out = _run([*argv(path), "--version"], 8, env_for(path))
-                        row["version"] = ((out.stdout or out.stderr).strip().splitlines() or [""])[0][:80]
-                    except Exception as e:
-                        row["error"] = str(e)[:200]
-                    if runnable:
-                        try:
-                            row["models"] = CATALOG[runtime](path)
-                        except Exception as e:
-                            row["error"] = f"model list: {e}"[:200]
-            found.append(row)
+        search_dirs()   # (the login shell, where there is one, is asked once: every thread reads what it said)
+        entries = list(REGISTRY)
+        waiting = []
+        with ThreadPoolExecutor(max_workers=max(1, len(entries))) as pool:
+            paths = list(pool.map(_located, entries))
+            found, seen = [], {}
+            for entry, path in zip(entries, paths):
+                runtime, label, binary, extra, runnable = entry
+                row = {"runtime": runtime, "label": label, "binary": binary, "path": path, "runnable": runnable,
+                       "version": None, "models": [], "error": None}
+                if path:
+                    real = os.path.realpath(path)
+                    if real in seen:  # one program under two names counts once
+                        row.update(path=None, error=f"same program as {seen[real]}")
+                    else:
+                        seen[real] = label
+                        waiting.append((len(found), row, runtime, path, runnable))
+                found.append(row)
+            for (i, _, _, _, _), row in zip(waiting, pool.map(lambda w: _probed(w[1], w[2], w[3], w[4]), waiting)):
+                found[i] = row
         STATE.update(agents=found, scanned_at=time.time(), scanning=False)
     if log:
         have = [f"{a['label']} {a['version'] or ''}".strip() + (f" ({len(a['models'])} models)" if a["models"] else "")

@@ -111,7 +111,7 @@ def engine_cmd(args):
     elif what != "status":
         _say("python3 -m textfold engine status | install [folder] | remove")
         return 2
-    st = engine.status()
+    st = engine.status(measure=True)
     print(f"PDF engine: {'installed' if st['installed'] else 'not installed'} (MinerU {st['version']})"
           + (f", {st['bytes'] / 1e9:.1f} GB in {st['path']}" if st["installed"] else ""))
     return 0

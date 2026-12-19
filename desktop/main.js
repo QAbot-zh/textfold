@@ -183,8 +183,14 @@ function startServer(port) {
     ? [path.join(process.env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'npm'), path.join(process.env.ProgramFiles || 'C:\\Program Files', 'nodejs'), path.join(home, '.local', 'bin')]
     : ['/opt/homebrew/bin', '/usr/local/bin', path.join(home, '.local', 'bin')];
   const key = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') || 'PATH';   // Windows spells it Path
+  const base = { ...process.env };
+  // the bundled Python alone: a conda or another Python in the environment (PYTHONPATH, PYTHONHOME, VIRTUAL_ENV, ...)
+  // would have it find that one's libraries or start with whatever it adds
+  for (const k of Object.keys(base)) {
+    if (/^(PYTHONPATH|PYTHONHOME|PYTHONSTARTUP|PYTHONUSERBASE|PYTHONEXECUTABLE|VIRTUAL_ENV|CONDA_PREFIX|CONDA_DEFAULT_ENV|CONDA_PYTHON_EXE|CONDA_SHLVL)$/i.test(k)) delete base[k];
+  }
   const env = {
-    ...process.env,
+    ...base,
     [key]: [...extra, process.env[key] || (WIN ? '' : '/usr/bin:/bin')].filter(Boolean).join(path.delimiter),
     TEXTFOLD_DATA: app.getPath('userData'),
     TEXTFOLD_RUNTIME_ID: 'desktop',
@@ -203,13 +209,28 @@ function startServer(port) {
   server.stderr.pipe(stamped()).pipe(log, { end: false });
   server.stdout.on('data', heard);
   server.on('exit', (code) => { server = null; if (code && win && !win.isDestroyed()) win.webContents.send?.('server-exit', code); });
-  registerHost(env, log);
+  registerWhenLoaded(env, log);
 }
 
 // The browser's button (extension/) reaches TextFold through its native messaging host, which each start registers
 // for this user, with this app's Python, code and library, so that the browser starts this copy of TextFold, wherever
 // the app was moved and whichever version it is now (textfold/capture.py: install --app). A copy run from the code
 // registers only when asked to (TEXTFOLD_REGISTER_HOST), so that no build of the repository takes the installed app's.
+// It runs once the page is shown: it is not needed for the window, and a second Python starting beside the server
+// would only have the two of them slow each other down.
+function registerWhenLoaded(env, log) {
+  if (!app.isPackaged && !process.env.TEXTFOLD_REGISTER_HOST) return;
+  let done = false;
+  const once = () => { if (done) return; done = true; registerHost(env, log); };
+  const shown = () => {   // (the start page, not the splash: once the server answers and the real page is in)
+    if (!win || win.isDestroyed() || !/^http:\/\/127\.0\.0\.1:\d+\//.test(win.webContents.getURL())) return;
+    win.webContents.removeListener('did-finish-load', shown);
+    setTimeout(once, 1500);
+  };
+  if (win && !win.isDestroyed()) win.webContents.on('did-finish-load', shown);
+  setTimeout(once, 15000);   // (a page that never finishes loading)
+}
+
 function registerHost(env, log) {
   if (!app.isPackaged && !process.env.TEXTFOLD_REGISTER_HOST) return;
   if (process.execPath.includes('/AppTranslocation/')) return;   // (a Mac's copy of an app not yet moved out of Downloads: gone when it quits)

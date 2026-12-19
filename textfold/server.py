@@ -715,9 +715,8 @@ def listed():
 
 def app_boot(jobs):
     """What the app around the reader starts with (app.js): the library, its folders, the jobs, the models."""
-    # The agents on this computer are looked for as the server starts, in a second or two: the first page waits that
-    # long for them, so it names the model in use rather than asking for one to be connected
-    agents.wait_scanned(2)
+    # The agents on this computer are looked for as the server starts, in the background: the page opens without
+    # waiting for them and picks them up when the scan ends (app.js, refreshModels)
     data = models_payload()
     return {"papers": listed(), "folders": library.folders(), "jobs": jobs.list(), "model": data["selectedName"] or "",
             "askName": data["askName"], "modelData": data,
@@ -864,7 +863,7 @@ def make_handler(jobs):
                             pass
                     return self.json(pdfdoc.place(m.group(1)))
                 if u.path == "/api/engine":
-                    return self.json({**engine.status(), "pending": sorted(jobs.pending)})
+                    return self.json({**engine.status(measure=True), "pending": sorted(jobs.pending)})
                 if u.path.startswith("/api/zotero"):
                     q = {k: v[0] for k, v in parse_qs(u.query).items()}
                     try:

@@ -119,6 +119,11 @@ def _env(e):
 
 
 _size = {}
+_SIZE = "engine-size.json"   # the folder's size, counted once and kept (in the app data folder): startup asks status() without counting
+
+
+def _size_file():
+    return store.app_data() / _SIZE
 
 
 def _du(path):
@@ -132,16 +137,47 @@ def _du(path):
     return total
 
 
-def status():
+def _cached_size(e, mtime):
+    try:
+        saved = json.loads(_size_file().read_text(encoding="utf-8"))
+        if isinstance(saved, dict) and saved.get("path") == str(e) and saved.get("venv") == mtime and isinstance(saved.get("bytes"), int):
+            return saved["bytes"]
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
+
+
+def _save_size(e, mtime, total):
+    try:
+        f = _size_file()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_name(f.name + ".tmp")
+        tmp.write_text(json.dumps({"path": str(e), "venv": mtime, "bytes": total}), encoding="utf-8")
+        os.replace(tmp, f)
+    except OSError:
+        pass
+
+
+def status(measure=False):
+    """The engine and its folder. measure: count the folder's size when it is not known yet (once, kept in the app
+    data folder); without it a size not counted yet is left out, so startup never walks the folder."""
     e = where()
     out = {"installed": bool(e), "path": str(e or target()), "version": VERSION, "tiers": list(TIERS),
            "supported": sys.platform in ("darwin", "linux", "win32"), "legacy": bool(e and e == legacy())}
     if e:
-        key = (str(e), (e / "venv").stat().st_mtime)
-        if key not in _size:   # the folder is large; counted once
-            _size.clear()
-            _size[key] = _du(e)
-        out["bytes"] = _size[key]
+        mtime = (e / "venv").stat().st_mtime
+        key = (str(e), mtime)
+        if key not in _size:
+            cached = _cached_size(e, mtime)
+            if cached is not None:
+                _size.clear()
+                _size[key] = cached
+            elif measure:
+                _size.clear()
+                _size[key] = _du(e)
+                _save_size(e, mtime, _size[key])
+        if key in _size:
+            out["bytes"] = _size[key]
     return out
 
 
@@ -220,7 +256,7 @@ def install(progress=lambda *a: None, log=lambda *a: None, stop=None):
     pins = "".join(f"{k}=={v}\n" for k, v in PINS.items())
     (e / MARK).write_text(f"mineru=={VERSION}\n{pins}{time.strftime('%Y-%m-%d %H:%M:%S')}\n", encoding="utf-8")
     progress("engine-models", steps, steps)
-    return status()
+    return status(measure=True)
 
 
 def _minor(version):
