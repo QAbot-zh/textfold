@@ -1110,6 +1110,8 @@ html.pp-resizing, html.pp-resizing * { cursor: col-resize !important; user-selec
 .pp-mark { position: absolute; border-radius: 2px; background: rgba(107, 92, 231, .2); mix-blend-mode: multiply; }
 .pp-mark.pick { animation: pp-pick 1.3s ease-out; }
 @keyframes pp-pick { 0% { background: rgba(107, 92, 231, .45); } 100% { background: rgba(107, 92, 231, .2); } }
+.pp-mark.transient { animation: pp-fade 1.8s ease-out forwards; }
+@keyframes pp-fade { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
 .pp-msg { margin: 48px 18px; font-size: 14px; line-height: 1.5; color: var(--muted); text-align: center; }
 .pp-msg p { margin: 0 0 10px; }
 .pp-warn { align-self: stretch; margin: 2px 0 0; padding: 9px 12px; border-radius: 9px; background: var(--card); border: 1px solid var(--line);
@@ -1127,7 +1129,7 @@ html.compare .chunk > .side, html.compare .chunk > .lside { position: static; }
   html.compare body, html.app.compare body { padding-left: var(--rail, 0px); }
   html.compare footer.zoom, html.app.compare footer.zoom { left: var(--rail, 0px); }
 }
-@media (prefers-reduced-motion: reduce) { .pp-mark.pick { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .pp-mark.pick, .pp-mark.transient { animation: none; } }
 .accbtn { order: 3; }
 .accbtn:disabled { opacity: .5; cursor: default; }
 @media print { .pdfpane, .cmpbtn { display: none !important; } html.compare body, html.app.compare body { padding-left: 0; } }

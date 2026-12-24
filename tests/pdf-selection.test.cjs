@@ -45,7 +45,7 @@ test('copy sends only the selected PDF text and only double-click follows a para
   vm.runInNewContext(part('function onPageCopy(e)', '// ── the legend') +
     part("scroller.addEventListener('scroll', () => requestAnimationFrame(pageCount)", "document.documentElement.classList.add('compare')"), {
     scroller, getSelection: () => sel, cmp: { grams: new Map(), scale: 2, layout: new Map([['u', span]]) },
-    unitEl: new Map([['u', target]]), showSpan: (s, how) => calls.push([s, how]), go: node => calls.push(node),
+    unitEl: new Map([['u', target]]), setPageMarks: (s, how) => calls.push([s, how]), go: node => calls.push(node),
   });
   const copy = { currentTarget: scroller, clipboardData: { setData: (...args) => calls.push(args) }, preventDefault: () => calls.push('prevent') };
   handlers.copy(copy);
@@ -59,5 +59,39 @@ test('copy sends only the selected PDF text and only double-click follows a para
   handlers.dblclick({ ...event, clientX: 15 });
   assert.deepEqual(calls, []);
   handlers.dblclick(event);
-  assert.deepEqual(calls, ['clear', [span, 'stay'], target]);
+  assert.deepEqual(calls, ['clear', [span, 'transient'], target]);
+});
+
+test('PDF selection and flash expiry clear marks without erasing a newer paragraph', () => {
+  const timers = new Set(), listeners = {};
+  const marks = { replaceChildren(...nodes) { this.nodes = nodes; } };
+  const page = { n: 1, marks }, span = { boxes: [{ page: 1, x: 5, y: 6, w: 30, h: 10 }] };
+  const cmp = { pages: [page], scale: 1, grams: new Map(), scroller: { contains: node => node === 'pdf' } };
+  const sel = { isCollapsed: true, anchorNode: 'pdf' };
+  const { setPageMarks, paintMarks, followNow } = vm.runInNewContext(
+    part('function setPageMarks(', 'let followTimer =') + '\n({ setPageMarks, paintMarks, followNow })', {
+      cmp, getSelection: () => sel, h: (tag, className) => ({ className, style: {} }),
+      document: { addEventListener: (type, fn) => { listeners[type] = fn; } },
+      setTimeout: fn => { timers.add(fn); return fn; }, clearTimeout: fn => timers.delete(fn),
+      unitAtReading: () => assert.fail('automatic scroll replaced the flash or PDF selection'),
+    });
+  setPageMarks(span, 'transient');
+  followNow();
+  assert.equal(marks.nodes.length, 1);
+  for (const expire of timers) expire();
+  paintMarks(page);   // a zoom after expiry must not bring back the old mark
+  assert.equal(marks.nodes.length, 0);
+
+  setPageMarks(span, 'transient');
+  setPageMarks(span, 'pick');
+  assert.equal(timers.size, 0);
+  sel.isCollapsed = false;
+  sel.anchorNode = 'reader';
+  listeners.selectionchange();
+  assert.equal(marks.nodes.length, 1);
+  sel.anchorNode = 'pdf';
+  listeners.selectionchange();
+  followNow();
+  assert.equal(marks.nodes.length, 0);
+  assert.equal(cmp.current, null);
 });

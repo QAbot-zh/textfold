@@ -4211,6 +4211,7 @@ math { font-size: 1.05em; }
   function closeCompare() {
     if (!cmp) return;
     const keep = unitAtReading();
+    clearTimeout(cmp.markTimer);
     if (cmp.io) cmp.io.disconnect();
     if (cmp.loading) cmp.loading.destroy();   // the document and its worker
     cmp.pane.remove();
@@ -4412,13 +4413,18 @@ math { font-size: 1.05em; }
     return lines;
   }
 
-  // a paragraph shown on its page: the pane scrolls to it when it is out of sight (or always, when picked)
-  function showSpan(span, how) {
+  // Only a double-click on the PDF flashes briefly, like the destination in the reading column.
+  function setPageMarks(span, how) {
+    clearTimeout(cmp.markTimer);
     const before = cmp.current;
     cmp.current = span;
-    cmp.picked = how === 'pick';
-    for (const p of cmp.pages) if ((before && before.boxes.some((b) => b.page === p.n)) || span.boxes.some((b) => b.page === p.n)) paintMarks(p);
-    if (how === 'stay') return;
+    cmp.markMode = how;
+    for (const p of cmp.pages) if (before?.boxes.some((b) => b.page === p.n) || span?.boxes.some((b) => b.page === p.n)) paintMarks(p);
+    if (how === 'transient') cmp.markTimer = setTimeout(() => setPageMarks(null), 1900);
+  }
+  // a paragraph shown on its page: the pane scrolls to it when it is out of sight (or always, when picked)
+  function showSpan(span, how) {
+    setPageMarks(span, how);
     const b = span.boxes[0], p = cmp.pages[b.page - 1], sc = cmp.scroller;
     const y = p.el.offsetTop + b.y * cmp.scale, last = span.boxes[span.boxes.length - 1];
     const yEnd = cmp.pages[last.page - 1].el.offsetTop + (last.y + last.h) * cmp.scale;
@@ -4429,15 +4435,23 @@ math { font-size: 1.05em; }
     if (!cmp) return;
     const s = cmp.scale, span = cmp.current;
     p.marks.replaceChildren(...(span ? span.boxes.filter((b) => b.page === p.n) : []).map((b) => {
-      const m = h('div', `pp-mark${cmp.picked ? ' pick' : ''}`);
+      const m = h('div', `pp-mark ${cmp.markMode}`);
       m.style.cssText = `left:${(b.x - 2) * s}px;top:${(b.y - 1) * s}px;width:${(b.w + 4) * s}px;height:${(b.h + 2) * s}px`;
       return m;
     }));
   }
 
-  // reading on: the paragraph at the reading line, shown on its page
+  function selectingPdfText() {
+    const sel = getSelection();
+    return !sel.isCollapsed && cmp.scroller.contains(sel.anchorNode);
+  }
+  document.addEventListener('selectionchange', () => {
+    if (cmp?.current && selectingPdfText()) setPageMarks(null);
+  });
+
+  // Don't let the scroll from go() replace a double-click flash with a persistent reading mark.
   function followNow() {
-    if (!cmp || !cmp.grams) return;
+    if (!cmp || !cmp.grams || cmp.markMode === 'transient' || selectingPdfText()) return;
     const u = unitAtReading();
     if (!u || u.dataset.u === cmp.follow) return;
     cmp.follow = u.dataset.u;
@@ -4506,7 +4520,7 @@ math { font-size: 1.05em; }
     const sel = getSelection();
     if (el.contains(sel.anchorNode)) sel.removeAllRanges();   // the browser's double-click word selection
     cmp.follow = hit.uid;
-    showSpan(hit.s, 'stay');
+    setPageMarks(hit.s, 'transient');
     const target = unitEl.get(hit.uid);
     if (target) go(target.closest('figure.fig') || target, null);
   }
