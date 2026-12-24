@@ -3956,7 +3956,7 @@ math { font-size: 1.05em; }
 
   // ── beside the original pages: the paper's PDF at the left (fetched once by the app, from arXiv or PubMed Central),
   //    each paragraph found on it by its own words (the paper's language, whatever language it is read in). A click
-  //    on a paragraph shows where it is on its page; reading on carries the pages along; a click on a page goes to its
+  //    on a paragraph shows where it is on its page; reading on carries the pages along; a double-click on a page goes to its
   //    paragraph ──
   const PDF_OK = (!!D.app && /^(\d{4}\.\d{4,5}|pmc\d+|ppr\d+|(biorxiv|medrxiv)-[0-9.]+|pdf-[0-9a-f]{16})$/.test(D.meta.id))   // (pdf.has_source)
     || (!!D.app && !!(D.meta.shared && D.meta.shared.pdf))   // a text shared by a link, with its PDF (received.py)
@@ -4092,7 +4092,8 @@ math { font-size: 1.05em; }
     pane.addEventListener('gesturechange', (e) => { e.preventDefault(); e.stopPropagation(); zoomPdf(pz * e.scale, { x: e.clientX, y: e.clientY }); });
     pane.addEventListener('gestureend', (e) => { e.preventDefault(); e.stopPropagation(); });
     scroller.addEventListener('scroll', () => requestAnimationFrame(pageCount), { passive: true });
-    scroller.addEventListener('click', onPageClick);
+    scroller.addEventListener('copy', onPageCopy);
+    scroller.addEventListener('dblclick', onPageDoubleClick);
     document.documentElement.classList.add('compare');
     try { localStorage.setItem(CMP_KEY, '1'); } catch { /* private window */ }
     cmpLabel();
@@ -4166,6 +4167,7 @@ math { font-size: 1.05em; }
       await layPages();
       msg.remove();
       await indexWords();
+      if (cmp?.doc !== doc) return;
       await layOut();
       // a PDF whose words are not this paper's (another paper dropped by mistake): said, and another can be dropped.
       // (A PDF read through the engine is the text's own file: never another's.)
@@ -4228,9 +4230,10 @@ math { font-size: 1.05em; }
       const page = await doc.getPage(n), vp = page.getViewport({ scale: 1 });
       const el = h('div', 'pp-page'), canvas = document.createElement('canvas'), marks = h('div', 'pp-marks');
       el.dataset.n = n;
-      el.append(canvas, marks);
+      const text = h('div', 'pp-text');
+      el.append(canvas, text, marks);
       scroller.append(el);
-      cmp.pages.push({ n, page, vp, el, canvas, marks, drawn: 0, task: null });
+      cmp.pages.push({ n, page, vp, el, canvas, text, marks, drawn: 0, task: null });
     }
     sizePages();
     cmp.scroller.scrollLeft = (cmp.scroller.scrollWidth - cmp.scroller.clientWidth) / 2;   // (opened zoomed in: the pages' middle, a margin cut at each side)
@@ -4247,12 +4250,28 @@ math { font-size: 1.05em; }
     for (const p of cmp.pages) {
       p.el.style.width = `${Math.round(p.vp.width * cmp.scale)}px`;
       p.el.style.height = `${Math.round(p.vp.height * cmp.scale)}px`;
+      p.text.style.scale = cmp.scale * p.vp.userUnit;
     }
+  }
+  // Indexing and drawing can finish in either order. Use the same extracted text once the page is near,
+  // then keep its selectable spans in PDF coordinates so zooming never replaces a selection.
+  async function drawText(p) {
+    if (!p.drawn || !p.content) return;
+    const textContentSource = p.content;
+    p.content = null;
+    try {
+      const layer = new cmp.lib.TextLayer({ textContentSource, container: p.text, viewport: p.vp });
+      const { pageWidth, pageHeight } = p.vp.rawDims;
+      p.text.style.width = `${pageWidth}px`;
+      p.text.style.height = `${pageHeight}px`;
+      await layer.render();
+    } catch { p.text.replaceChildren(); }   // the canvas and paragraph navigation still work
   }
   async function drawPage(p) {
     if (!cmp || !p || p.drawn === cmp.epoch) return;
     const epoch = cmp.epoch, dpr = Math.min(devicePixelRatio || 1, 2), vp = p.page.getViewport({ scale: cmp.scale * dpr });
     p.drawn = epoch;
+    drawText(p);
     if (p.task) p.task.cancel();
     const c = p.canvas;
     c.width = Math.floor(vp.width);
@@ -4297,7 +4316,11 @@ math { font-size: 1.05em; }
   async function indexWords() {
     const words = [];
     for (const p of cmp.pages) {
-      const tc = await p.page.getTextContent();
+      const tc = await p.page.getTextContent().catch(() => null);
+      if (!cmp || cmp.pages[p.n - 1] !== p) return;
+      if (!tc || !tc.items.length) continue;
+      p.content = tc;
+      drawText(p);
       let lastY = null, lastEnd = null;
       for (const it of tc.items) {
         if (!it.str || !it.str.trim()) { lastEnd = null; continue; }
@@ -4443,8 +4466,15 @@ math { font-size: 1.05em; }
     cmp.follow = u.dataset.u;
     if (span) showSpan(span, 'pick');
   });
-  // a page clicked: the paragraph there (the narrowest that holds the word under the pointer)
-  function onPageClick(e) {
+  // Rich-text editors would otherwise paste the transparent style of the selectable spans.
+  function onPageCopy(e) {
+    const sel = getSelection();
+    if (!e.clipboardData || sel.isCollapsed || !e.currentTarget.contains(sel.anchorNode) || !e.currentTarget.contains(sel.focusNode)) return;
+    e.clipboardData.setData('text/plain', sel.toString());
+    e.preventDefault();
+  }
+  // Leave single clicks and drags to the browser. A double-click follows the narrowest matching paragraph.
+  function onPageDoubleClick(e) {
     const el = e.target.closest('.pp-page');
     if (!el || !cmp.grams) return;
     const n = +el.dataset.n, r = el.getBoundingClientRect(), px = (e.clientX - r.left) / cmp.scale, py = (e.clientY - r.top) / cmp.scale;
@@ -4453,11 +4483,7 @@ math { font-size: 1.05em; }
       for (const [uid, s] of cmp.layout) {
         if (s.boxes.some((b) => b.page === n && px >= b.x - 4 && px <= b.x + b.w + 4 && py >= b.y - 4 && py <= b.y + b.h + 4) && (!hit || s.area < hit.s.area)) hit = { uid, s };
       }
-      if (!hit) return;
-      cmp.follow = hit.uid;
-      showSpan(hit.s, 'stay');
-      const target = unitEl.get(hit.uid);
-      if (target) go(target.closest('figure.fig') || target, null);
+      if (hit) followHit(el, hit);
       return;
     }
     let at = -1, best = Infinity;
@@ -4474,7 +4500,11 @@ math { font-size: 1.05em; }
       const s = locate(uid);
       if (s && s.lo <= at && at <= s.hi && (!hit || s.hi - s.lo < hit.s.hi - hit.s.lo)) hit = { uid, s };
     }
-    if (!hit) return;
+    if (hit) followHit(el, hit);
+  }
+  function followHit(el, hit) {
+    const sel = getSelection();
+    if (el.contains(sel.anchorNode)) sel.removeAllRanges();   // the browser's double-click word selection
     cmp.follow = hit.uid;
     showSpan(hit.s, 'stay');
     const target = unitEl.get(hit.uid);

@@ -191,7 +191,7 @@ Your questions can go to a stronger model than the one that writes the levels: *
 | **Cards** or **Map**, beside the levels at Topic | the sections and their topics as cards, or as a mind map |
 | Click a paragraph | open just that paragraph |
 | Click a figure | see it enlarged; **−** and **+**, ⌘ / Ctrl + scroll or a pinch zoom into it, a click zooms where you click, and you drag it to see the rest |
-| **Original**, at the top | read beside the paper's PDF |
+| **Original**, at the top | read beside the paper's PDF. Drag to select text to copy in the PDF. Double-click to highlight the passage and jump to its paragraph on the right |
 | **Save**, at the top | keep the page as one file, as Markdown at the level you read, or only your notes |
 | **Aa**, at the top | light or dark, the default, paper or e-ink style, the text's size, serif or sans-serif, the line spacing, the column's width, and which margins show |
 | `F` | focus: the text alone, the bars back at the screen's edge |

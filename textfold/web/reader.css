@@ -1092,9 +1092,20 @@ html.compare footer.zoom, html.app.compare footer.zoom { left: calc(var(--rail, 
 html.pp-resizing, html.pp-resizing * { cursor: col-resize !important; user-select: none; }
 @media (max-width: 719px) { .pp-grip { display: none; } }
 .pp-scroll { flex: 1; min-height: 0; overflow: auto; padding: 2px 12px 28px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.pp-page { position: relative; flex: none; background: #fff; border-radius: 2px; cursor: pointer;
+.pp-page { position: relative; flex: none; background: #fff; border-radius: 2px; overflow: clip;
   box-shadow: 0 1px 3px rgba(0, 0, 0, .12), 0 10px 26px -14px rgba(0, 0, 0, .3); }
-.pp-page canvas { display: block; width: 100%; height: 100%; }
+.pp-page canvas { display: block; width: 100%; height: 100%; user-select: none; }
+/* PDF.js positions the text on the unrotated page. The canvas supplies the visible glyphs. */
+.pp-text { position: absolute; top: 0; left: 0; transform-origin: 0 0; line-height: 1; text-size-adjust: none;
+  -webkit-text-size-adjust: none; forced-color-adjust: none; }
+.pp-text[data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+.pp-text[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+.pp-text[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
+.pp-text :is(span, br) { position: absolute; white-space: pre; color: transparent; cursor: text; transform-origin: 0 0; }
+.pp-text span { font-size: calc(var(--font-height) * var(--min-font-size));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size))); }
+.pp-text span::selection { color: transparent; background: rgba(45, 130, 255, .35); }
+.pp-text br::selection { background: transparent; }
 .pp-marks { position: absolute; inset: 0; pointer-events: none; }
 .pp-mark { position: absolute; border-radius: 2px; background: rgba(107, 92, 231, .2); mix-blend-mode: multiply; }
 .pp-mark.pick { animation: pp-pick 1.3s ease-out; }
