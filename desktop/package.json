@@ -1,11 +1,11 @@
 {
   "name": "textfold-desktop",
   "private": true,
-  "version": "0.10.62-1",
+  "version": "0.10.64-1",
   "description": "TextFold as an app: the local server and the reader in one window",
   "license": "Apache-2.0",
   "author": "Xia Chen",
-  "repository": "github:chenxiachan/textfold",
+  "repository": "github:QAbot-zh/textfold",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -85,7 +85,7 @@
     },
     "publish": {
       "provider": "github",
-      "owner": "chenxiachan",
+      "owner": "QAbot-zh",
       "repo": "textfold"
     },
     "dmg": {

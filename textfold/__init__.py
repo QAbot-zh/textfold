@@ -1,2 +1,2 @@
 """TextFold: zoom any text, from every word to a one-screen map."""
-__version__ = "0.10.62-1"
+__version__ = "0.10.64-1"

@@ -11,7 +11,9 @@ a translation (a call that failed, a paragraph the model left out) is asked for 
 translation stored with gaps still (gaps) has them asked for the next time its language is generated (fill), the rest
 kept.
 """
+import json
 import re
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from . import kinds, langs, llm
@@ -127,25 +129,69 @@ def unmark(text, atoms):
     return re.sub(r"⟦(a\d+)[^⟧]*⟧", put, text or "")
 
 
+def _sentences_of(raw):
+    """A reply's sentences as a list of stripped strings, also when a JSON-mode model gave a single string, a
+    JSON-encoded array, or null/object entries (as llm.units_of does for units)."""
+    if isinstance(raw, str):
+        s = raw.strip()
+        if s.startswith("["):
+            try:
+                parsed = json.loads(s)
+                if isinstance(parsed, list):
+                    raw = parsed
+                else:
+                    return [s] if s else []
+            except ValueError:
+                return [s] if s else []
+        else:
+            return [s] if s else []
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for item in raw:
+        if isinstance(item, str):
+            out.append(item.strip())
+        elif isinstance(item, dict):
+            val = item.get("text") or item.get("sentence") or ""
+            out.append(val.strip() if isinstance(val, str) else "")
+        else:
+            out.append("")
+    return out
+
+
 def assemble(u, o, atoms, lang, warn):
-    zs = [z.strip() for z in (o.get("sentences") or [])]
+    zs = _sentences_of(o.get("sentences"))
     n = len(u["sents"])
     if len(zs) != n:
         warn(f"{u['id']}: {len(zs)} translated sentences for {n}")
-        zs = (zs + [""] * n)[:n] if len(zs) < n else zs[:n - 1] + [" ".join(zs[n - 1:])]
-    toks, sents = [], []
+        sep = "" if langs.cjk(lang) else " "
+        zs = (zs + [""] * n)[:n] if len(zs) < n else zs[:n - 1] + [sep.join(zs[n - 1:])]
+    # (a marker the paragraph does not have, another paragraph's or one more than it has, is dropped: it would show a
+    # formula or a citation that is not there)
+    left = Counter(tk["a"] for tk in u["toks"] if "a" in tk)
+    toks, sents, made_up = [], [], []
     for z in zs:
         start = len(toks)
-        toks += written(z, u, atoms, [])
+        for tk in written(z, u, atoms, []):
+            if "a" in tk:
+                if left[tk["a"]] <= 0:
+                    made_up.append(tk["a"])
+                    continue
+                left[tk["a"]] -= 1
+            toks.append(tk)
         if toks and not langs.cjk(lang):  # sentences of a spaced language are separated by a space
             toks[-1]["s"] = 1
         sents.append([start, len(toks)])
+    if made_up:
+        warn(f"{u['id']}: dropped {len(made_up)} marker(s) the reply made up: {', '.join(sorted(set(made_up)))}")
     if toks:
         toks[-1].pop("s", None)
     missing = {tk["a"] for tk in u["toks"] if "a" in tk} - {tk["a"] for tk in toks if "a" in tk}
     if missing:
         warn(f"{u['id']}: {len(missing)} formula/citation markers lost in translation")
-    ev = [s for s in u["lad"]["ev"] if s < len(sents)] or [0]
+    ev = [s for s in u["lad"]["ev"] if s < len(sents) and sents[s][0] < sents[s][1]]
+    if not ev:
+        ev = [next((i for i, (a, b) in enumerate(sents) if a < b), 0)]
     # (a line the model translated without a takeaway, a list of keywords: its first sentence stands in, as a paragraph
     # without a model's levels has its own)
     take_text, reason_text = clean(o.get("takeaway")) or next((z for z in zs if z), ""), clean(o.get("reason"))

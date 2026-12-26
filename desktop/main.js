@@ -309,7 +309,7 @@ function tell(s) {
 function answer(s) {
   if (win && !win.isDestroyed()) win.webContents.send('update', { ...s, transient: true });
 }
-const REPO = 'https://github.com/chenxiachan/textfold';
+const REPO = 'https://github.com/QAbot-zh/textfold';
 // The first launch after an update: what the update left is cleared (the page says what is new: news.py). A first
 // install has nothing to clear: the version it records is the next one's "was".
 function updatedFrom() {
@@ -358,6 +358,8 @@ function setupUpdates() {
     session.defaultSession.clearCache().catch(() => null);
   }
   if (process.env.TEXTFOLD_UPDATES) updater.setFeedURL({ provider: 'generic', url: process.env.TEXTFOLD_UPDATES });
+  // The fork's -1, -2, … are build numbers. Follow GitHub's latest release and latest.yml across builds.
+  else updater.allowPrerelease = false;
   updater.autoDownload = false;   // the reader starts the download, never the app
   updater.on('update-available', (info) => {
     if (update && (update.kind === 'downloading' || update.kind === 'ready' || update.kind === 'available' && update.version === info.version)) return;
